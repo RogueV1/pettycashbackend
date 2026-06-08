@@ -3,14 +3,20 @@ const { createClient } = require('@supabase/supabase-js');
 
 const router = express.Router();
 
-const createSupabaseClient = (authorization) => {
-  const { SUPABASE_URL, SUPABASE_ANON_KEY } = process.env;
+const createSupabaseClient = (authorization, options = {}) => {
+  const {
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY
+  } = process.env;
+  const useServiceRole = options.useServiceRole && SUPABASE_SERVICE_ROLE_KEY;
+  const supabaseKey = useServiceRole ? SUPABASE_SERVICE_ROLE_KEY : SUPABASE_ANON_KEY;
 
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  if (!SUPABASE_URL || !supabaseKey) {
     return null;
   }
 
-  const options = authorization
+  const clientOptions = authorization
     ? {
       global: {
         headers: {
@@ -20,17 +26,17 @@ const createSupabaseClient = (authorization) => {
     }
     : undefined;
 
-  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, options);
+  return createClient(SUPABASE_URL, supabaseKey, clientOptions);
 };
 
-const getSupabaseForRequest = (req) => {
+const getSupabaseForRequest = (req, options) => {
   const authorization = req.get('Authorization');
 
-  return createSupabaseClient(authorization);
+  return createSupabaseClient(authorization, options);
 };
 
-const requireSupabase = (req, res) => {
-  const requestSupabase = getSupabaseForRequest(req);
+const requireSupabase = (req, res, options) => {
+  const requestSupabase = getSupabaseForRequest(req, options);
 
   if (!requestSupabase) {
     res.status(500).json({
@@ -75,7 +81,7 @@ const canTransitionStatus = (bet, updaterId, nextStatus) => {
 
 router.post('/bets', async (req, res) => {
   const { creator_id, opponent_id, amount, description } = req.body;
-  const requestSupabase = requireSupabase(req, res);
+  const requestSupabase = requireSupabase(req, res, { useServiceRole: true });
 
   if (!requestSupabase) {
     return;
@@ -112,7 +118,7 @@ router.post('/bets', async (req, res) => {
 
 router.get('/bets/:userId', async (req, res) => {
   const { userId } = req.params;
-  const requestSupabase = requireSupabase(req, res);
+  const requestSupabase = requireSupabase(req, res, { useServiceRole: true });
 
   if (!requestSupabase) {
     return;
